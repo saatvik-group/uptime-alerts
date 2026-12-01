@@ -5,3 +5,4 @@ each month so the 5-minute check keeps running.
 
 - 2026-11-14
 - 2026-11-14 set up
+- 2026-12-01
