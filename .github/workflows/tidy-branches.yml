@@ -1,0 +1,43 @@
+# Deletes branches whose work is already in main. Runs after every merged
+# pull request and once a day. Never touches main, bus, alive-*, branches
+# with an open pull request, or branches with work not yet in main.
+name: Tidy old branches
+on:
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  tidy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const keep = /^(main|master|bus|gh-pages|alive-.*)$/;
+            const def = (await github.rest.repos.get({ owner, repo })).data.default_branch;
+            const branches = await github.paginate(github.rest.repos.listBranches, { owner, repo, per_page: 100 });
+            const open = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 });
+            const openHeads = new Set(open.map(p => p.head.ref));
+            for (const b of branches) {
+              const n = b.name;
+              if (n === def || keep.test(n) || b.protected || openHeads.has(n)) continue;
+              let merged = false;
+              try {
+                const cmp = await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: `${def}...${n}` });
+                merged = cmp.data.ahead_by === 0;
+              } catch (e) { core.info(`kept ${n}: cannot compare`); continue; }
+              if (!merged) {
+                const prs = await github.rest.pulls.list({ owner, repo, state: 'closed', head: `${owner}:${n}`, per_page: 20 });
+                merged = prs.data.some(p => p.merged_at && p.head.sha === b.commit.sha);
+              }
+              if (merged) {
+                await github.rest.git.deleteRef({ owner, repo, ref: `heads/${n}` });
+                core.info(`deleted ${n}`);
+              } else core.info(`kept ${n}: has work not in ${def}`);
+            }
