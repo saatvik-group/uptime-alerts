@@ -1,5 +1,5 @@
 # Deletes branches whose work is already in main. Runs after every merged
-# pull request and once a day. Never touches main, bus, alive-*, branches
+# pull request and once a day. Never touches main, preview, staging, bus, alive-*, branches
 # with an open pull request, or branches with work not yet in main.
 name: Tidy old branches
 on:
@@ -19,7 +19,7 @@ jobs:
         with:
           script: |
             const { owner, repo } = context.repo;
-            const keep = /^(main|master|bus|gh-pages|alive-.*)$/;
+            const keep = /^(main|master|preview|staging|dev|test|release.*|bus|gh-pages|alive-.*)$/;
             const def = (await github.rest.repos.get({ owner, repo })).data.default_branch;
             const branches = await github.paginate(github.rest.repos.listBranches, { owner, repo, per_page: 100 });
             const open = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 });
